@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DEADLINE — Zombie Tower Defense</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <!-- ═══════════════ MAIN MENU ═══════════════ -->
+    <div id="menu" class="menu-screen">
+      <div class="menu-screen-bg"></div>
+      <div class="menu-screen-content">
+        <!-- Main panel -->
+        <div class="menu-panel" id="menu-panel-main">
+          <div class="menu-logo">
+            <div class="menu-kicker">TOWER DEFENSE</div>
+            <h1 class="menu-h1">DEADLINE</h1>
+            <p class="menu-tagline">Build. Defend. Survive 20 waves.</p>
+          </div>
+          <div class="menu-nav">
+            <button class="menu-btn menu-btn-primary" id="mn-new">
+              <span class="menu-btn-label">New Game</span>
+              <span class="menu-btn-sub">Start a fresh run</span>
+            </button>
+            <button class="menu-btn" id="mn-continue">
+              <span class="menu-btn-label">Continue</span>
+              <span class="menu-btn-sub" id="mn-continue-sub"
+                >Resume your last game</span
+              >
+            </button>
+            <button class="menu-btn" id="mn-saves">
+              <span class="menu-btn-label">Saved Games</span>
+              <span class="menu-btn-sub" id="mn-saves-sub"
+                >View all save slots</span
+              >
+            </button>
+            <button class="menu-btn" id="mn-howto">
+              <span class="menu-btn-label">How to Play</span>
+              <span class="menu-btn-sub">Controls &amp; guide</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Saves panel -->
+        <div class="menu-panel hidden" id="menu-panel-saves">
+          <button class="menu-back" id="saves-back">← Back</button>
+          <h2 class="menu-h2">Saved Games</h2>
+          <div class="saves-list" id="saves-list"></div>
+        </div>
+
+        <!-- How to play panel -->
+        <div class="menu-panel hidden" id="menu-panel-howto">
+          <button class="menu-back" id="howto-back">← Back</button>
+          <h2 class="menu-h2">How to Play</h2>
+          <div class="howto-content" id="howto-content"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════════ GAME ═══════════════ -->
+    <div id="app">
+      <header class="hud">
+        <div class="brand">
+          <span class="brand-dot"></span>
+          <span class="brand-text">DEADLINE</span>
+        </div>
+        <div class="stats">
+          <div class="stat stat-lives">
+            <span class="stat-ico">♥</span><span id="stat-lives">20</span>
+          </div>
+          <div class="stat stat-money">
+            <span class="stat-ico">◆</span><span id="stat-money">175</span>
+          </div>
+          <div class="stat stat-wave">
+            <span class="stat-ico">☠</span><span id="stat-wave">0/20</span>
+          </div>
+        </div>
+        <div class="hud-controls">
+          <button id="btn-speed" class="icon-btn" title="Game speed">1×</button>
+          <button id="btn-pause" class="icon-btn" title="Pause (Space)">
+            ❚❚
+          </button>
+        </div>
+      </header>
+
+      <main class="stage">
+        <div class="stage-inner">
+          <canvas id="game"></canvas>
+
+          <aside class="inspector" id="inspector" hidden>
+            <div class="insp-head">
+              <span id="insp-name">Gunner</span>
+              <span id="insp-level" class="badge">Lv 1</span>
+            </div>
+            <div class="insp-stats" id="insp-stats"></div>
+            <div class="insp-actions">
+              <button id="btn-upgrade" class="btn btn-sm">Upgrade</button>
+              <button id="btn-sell" class="btn btn-sm btn-ghost">Sell</button>
+            </div>
+          </aside>
+
+          <button id="btn-wave" class="wave-btn" hidden>Start Wave</button>
+
+          <!-- Pause overlay -->
+          <div class="overlay hidden" id="overlay-pause">
+            <div class="menu-card">
+              <h2 class="menu-title-sm">PAUSED</h2>
+              <p class="menu-sub">Take a breather.</p>
+              <div class="pause-actions">
+                <button class="btn btn-primary" id="btn-resume">Resume</button>
+                <button class="btn" id="btn-save">Save Game</button>
+                <button class="btn" id="btn-restart-pause">Restart</button>
+                <button class="btn btn-ghost" id="btn-quit">
+                  Quit to Menu
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- End overlay -->
+          <div class="overlay hidden" id="overlay-end">
+            <div class="menu-card">
+              <h2 class="menu-title-sm" id="end-title">GAME OVER</h2>
+              <p class="menu-sub" id="end-sub">The horde broke through.</p>
+              <div class="end-stats" id="end-stats"></div>
+              <div class="pause-actions">
+                <button class="btn btn-primary" id="btn-again">
+                  Play Again
+                </button>
+                <button class="btn btn-ghost" id="btn-menu-end">
+                  Main Menu
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <footer class="shop">
+        <div class="shop-label">DEFENSES</div>
+        <div class="shop-items" id="shop-items"></div>
+      </footer>
+    </div>
+
+    <script src="js/utils.js"></script>
+    <script src="js/config.js"></script>
+    <script src="js/game.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/main.js"></script>
+  </body>
+</html>
