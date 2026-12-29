@@ -2,6 +2,24 @@ import Phaser from "phaser";
 import { CONFIG } from "../config.js";
 import Settings from "../systems/Settings.js";
 import SaveSystem from "../systems/SaveSystem.js";
+import { viewWidth, fillSides } from "../view.js";
+
+const HEAD = '"Big Shoulders Stencil Display", sans-serif';
+const BODY = "Barlow, sans-serif";
+const C = {
+  panel: 0x1b1d1a,
+  row: 0x262923,
+  line: 0x3a4034,
+  amber: 0xe8a820,
+  bone: "#e8e1cd",
+  dim: "#9a988a",
+  ink: "#1b1d1a",
+  amberText: "#e8a820",
+  red: 0x8f2f26,
+};
+const X = 56; // left margin, measured from the screen edge
+const WIDE = 680; // content width of sub-screens
+const PER_PAGE = 4;
 
 export default class MenuScene extends Phaser.Scene {
   constructor() {
@@ -9,663 +27,485 @@ export default class MenuScene extends Phaser.Scene {
   }
 
   create() {
-    const dpr = Settings.getDpr();
-    this.cameras.main.setZoom(dpr);
-    this.cameras.main.centerOn(CONFIG.WORLD_W / 2, CONFIG.WORLD_H / 2);
+    this._applyResolution(Settings.getDpr());
+    this.calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    const W = CONFIG.WORLD_W;
-    const H = CONFIG.WORLD_H;
+    this._buildBackdrop();
+    this.shade = this.add.graphics();
+    this.screen = this.add.container(0, 0);
 
-    this.add.rectangle(W / 2, H / 2, W, H, 0x070a08);
+    const kb = this.input.keyboard;
+    kb.on("keydown-ESC", () => this.current !== "main" && this._show("main"));
+    kb.on("keydown-UP", () => this._move(-1));
+    kb.on("keydown-DOWN", () => this._move(1));
+    kb.on("keydown-ENTER", () => this.items[this.focus]?.run());
 
-    this.logoTitle = this.add
-      .text(W / 2, 92, "DEADLINE", {
-        fontFamily: "system-ui, sans-serif",
-        fontSize: "64px",
-        fontStyle: "bold",
-        color: "#a3e635",
-      })
-      .setOrigin(0.5);
+    this._show("main");
 
-    this.logoSub = this.add
-      .text(W / 2, 148, "TOWER DEFENSE", {
-        fontFamily: "system-ui, sans-serif",
-        fontSize: "12px",
-        color: "#7b8d81",
-      })
-      .setOrigin(0.5);
-
-    this.mainPanel = this.add.container(0, 0);
-    this.modePanel = this.add.container(0, 0).setVisible(false);
-    this.savesPanel = this.add.container(0, 0).setVisible(false);
-    this.settingsPanel = this.add.container(0, 0).setVisible(false);
-    this.howtoPanel = this.add.container(0, 0).setVisible(false);
-
-    this.fullscreenStateText = null;
-    this.currentPanel = "main";
-
-    this._buildMainPanel();
-    this._buildHowToPanel();
-
-    this.input.keyboard.on("keydown-ESC", () => {
-      if (this.currentPanel !== "main") this._showPanel("main");
-    });
+    const reflow = () => this._show(this.current);
+    this.scale.on("resize", reflow);
+    this.events.once("shutdown", () => this.scale.off("resize", reflow));
   }
 
-  update() {
-    if (this.currentPanel === "settings" && this.fullscreenStateText) {
-      const fs =
-        document.fullscreenElement || (this.scale && this.scale.isFullscreen);
-      this.fullscreenStateText.setText(fs ? "On" : "Off");
+  update(time, delta) {
+    for (const w of this.walkers) {
+      w.dist = (w.dist + (w.speed * delta) / 1000) % this.pathLength;
+      const p = this._pointAt(w.dist);
+      if (Math.abs(p.dx) > 0.5) w.sprite.setFlipX(p.dx < 0);
+      w.sprite.setPosition(p.x, p.y);
+    }
+    if (this.fsText?.active) {
+      this.fsText.setText(document.fullscreenElement ? "On" : "Off");
     }
   }
 
-  /* ─────────── PANELS ─────────── */
+  /* ─────────── BACKDROP: the real level, with a horde on the road ─────────── */
 
-  _showPanel(name) {
-    const isMain = name === "main";
-    this.logoTitle.setVisible(isMain);
-    this.logoSub.setVisible(isMain);
+  _buildBackdrop() {
+    const S = CONFIG.SCALE;
+    const map = this.make.tilemap({ key: "level1" });
+    const tiles = map.addTilesetImage("tileset", "tileset_img", 128, 128);
+    for (const name of ["ground", "path", "decor"]) {
+      map.createLayer(name, tiles, 0, 0).setScale(S);
+    }
 
-    this.mainPanel.setVisible(isMain);
-    this.modePanel.setVisible(name === "mode");
-    this.savesPanel.setVisible(name === "saves");
-    this.settingsPanel.setVisible(name === "settings");
-    this.howtoPanel.setVisible(name === "howto");
-    this.currentPanel = name;
+    fillSides(this, map, tiles);
 
-    if (name === "saves") this._buildSavesPanel();
-    if (name === "mode") this._buildModePanel();
-    if (name === "settings") this._buildSettingsPanel();
-  }
-
-  _buildMainPanel() {
-    this.mainPanel.removeAll(true);
-
-    const W = CONFIG.WORLD_W;
-    const cx = W / 2;
-    const cy = CONFIG.WORLD_H / 2;
-    const btnW = 320,
-      btnH = 54,
-      gap = 70;
-
-    this._btn(
-      this.mainPanel,
-      cx,
-      cy - gap * 1.5,
-      btnW,
-      btnH,
-      "New Game",
-      () => {
-        this._showPanel("mode");
-      },
-      true,
-    );
-
-    const hasSaves = SaveSystem.hasAny();
-    this._btn(
-      this.mainPanel,
-      cx,
-      cy - gap * 0.5,
-      btnW,
-      btnH,
-      "Load Game",
-      () => {
-        this._showPanel("saves");
-      },
-      false,
-      !hasSaves,
-    );
-
-    this._btn(
-      this.mainPanel,
-      cx,
-      cy + gap * 0.5,
-      btnW,
-      btnH,
-      "Settings",
-      () => {
-        this._showPanel("settings");
+    const objects = map.getObjectLayer("objects").objects;
+    this.path = ["spawn", "wp1", "wp2", "wp3", "wp4", "wp5", "wp6", "base"].map(
+      (n) => {
+        const o = objects.find((q) => q.name === n);
+        return { x: o.x * S, y: o.y * S };
       },
     );
-
-    this._btn(
-      this.mainPanel,
-      cx,
-      cy + gap * 1.5,
-      btnW,
-      btnH,
-      "How to Play",
-      () => {
-        this._showPanel("howto");
-      },
-    );
-  }
-
-  _buildModePanel() {
-    this.modePanel.removeAll(true);
-
-    const W = CONFIG.WORLD_W;
-    const H = CONFIG.WORLD_H;
-    const cx = W / 2;
-
-    let y = 60;
-
-    const header = this.add
-      .text(cx, y, "CHOOSE MODE", {
-        fontFamily: "system-ui, sans-serif",
-        fontSize: "24px",
-        fontStyle: "bold",
-        color: "#e4eee7",
-      })
-      .setOrigin(0.5, 0);
-    this.modePanel.add(header);
-    y += header.height + 30;
-
-    this._modeCard(
-      cx,
-      y + 62,
-      "STANDARD MODE",
-      "Campaign  ·  20 waves per level",
-      "Level 1 available  ·  more maps coming soon",
-      () => this.scene.start("Game", { mode: "standard", level: 1 }),
-    );
-    y += 140;
-
-    this._modeCard(
-      cx,
-      y + 62,
-      "ENDLESS MODE",
-      "Survive as many waves as you can",
-      "How far can you go before the horde breaks through?",
-      () => this.scene.start("Game", { mode: "endless", level: 1 }),
-    );
-
-    this._btn(this.modePanel, cx, H - 55, 160, 44, "← Back", () =>
-      this._showPanel("main"),
-    );
-  }
-
-  _modeCard(cx, cy, title, subtitle, detail, onClick) {
-    const w = 560,
-      h = 110;
-
-    const bg = this.add.rectangle(cx, cy, w, h, 0x151d18, 1);
-    bg.setStrokeStyle(1, 0x2a3a31);
-    bg.setInteractive({ useHandCursor: true });
-    bg.on("pointerdown", onClick);
-    bg.on("pointerover", () => bg.setFillStyle(0x1e2a23, 1));
-    bg.on("pointerout", () => bg.setFillStyle(0x151d18, 1));
-
-    const titleText = this.add
-      .text(cx - w / 2 + 30, cy - 32, title, {
-        fontFamily: "system-ui, sans-serif",
-        fontSize: "18px",
-        fontStyle: "bold",
-        color: "#e4eee7",
-      })
-      .setOrigin(0, 0.5);
-
-    const subText = this.add
-      .text(cx - w / 2 + 30, cy - 4, subtitle, {
-        fontFamily: "system-ui, sans-serif",
-        fontSize: "14px",
-        color: "#a3e635",
-      })
-      .setOrigin(0, 0.5);
-
-    const detailText = this.add
-      .text(cx - w / 2 + 30, cy + 22, detail, {
-        fontFamily: "system-ui, sans-serif",
-        fontSize: "12px",
-        color: "#7b8d81",
-      })
-      .setOrigin(0, 0.5);
-
-    const arrow = this.add
-      .text(cx + w / 2 - 30, cy, "›", {
-        fontFamily: "system-ui, sans-serif",
-        fontSize: "32px",
-        color: "#a3e635",
-      })
-      .setOrigin(0.5);
-
-    this.modePanel.add([bg, titleText, subText, detailText, arrow]);
-  }
-
-  _buildSavesPanel() {
-    this.savesPanel.removeAll(true);
-
-    const W = CONFIG.WORLD_W;
-    const H = CONFIG.WORLD_H;
-    const cx = W / 2;
-    let y = 60;
-
-    this.savesPanel.add(
-      this._txt(cx, y, "LOAD GAME", { bold: true, size: 24, originX: 0.5 }),
-    );
-    y += 45;
-
-    const saves = SaveSystem.list();
-
-    if (saves.length === 0) {
-      this.savesPanel.add(
-        this._txt(
-          cx,
-          y + 80,
-          "No saved games yet.\nStart a new game to create one.",
-          { size: 15, color: "#7b8d81", originX: 0.5 },
-        ),
+    this.pathLength = this.path
+      .slice(1)
+      .reduce(
+        (sum, p, i) =>
+          sum + Math.hypot(p.x - this.path[i].x, p.y - this.path[i].y),
+        0,
       );
-      this._btn(this.savesPanel, cx, H - 55, 160, 44, "← Back", () =>
-        this._showPanel("main"),
+
+    const base = this.path[this.path.length - 1];
+    this.add.image(base.x, base.y, "base_marker").setDisplaySize(64, 64);
+
+    const kinds = [
+      "walker",
+      "walker",
+      "runner",
+      "walker",
+      "brute",
+      "walker",
+      "runner",
+      "boss",
+    ];
+    const look = {
+      walker: [64, 34, 8],
+      runner: [56, 62, 12],
+      brute: [76, 26, 6],
+      boss: [96, 22, 5],
+    };
+    this.walkers = kinds.map((type, i) => {
+      const [size, speed, fps] = look[type];
+      const key = `${type}-walk`;
+      if (!this.anims.exists(key)) {
+        this.anims.create({
+          key,
+          frames: [0, 1, 2, 3].map((f) => ({ key: `${type}_${f}` })),
+          frameRate: fps,
+          repeat: -1,
+        });
+      }
+      const dist = (this.pathLength / kinds.length) * i;
+      const p = this._pointAt(dist);
+      const sprite = this.add
+        .sprite(p.x, p.y, `${type}_0`)
+        .setDisplaySize(size, size);
+      if (!this.calm) sprite.play(key);
+      return { sprite, dist, speed: this.calm ? 0 : speed };
+    });
+  }
+
+  _pointAt(d) {
+    for (let i = 1; i < this.path.length; i++) {
+      const a = this.path[i - 1];
+      const b = this.path[i];
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      if (d <= len) {
+        const t = d / len;
+        return {
+          x: a.x + (b.x - a.x) * t,
+          y: a.y + (b.y - a.y) * t,
+          dx: b.x - a.x,
+        };
+      }
+      d -= len;
+    }
+    return { ...this.path[this.path.length - 1], dx: 0 };
+  }
+
+  /* ─────────── SCREENS ─────────── */
+
+  _show(name) {
+    this.current = name;
+    this.screen.removeAll(true);
+    this.items = [];
+    this.focus = -1;
+    this.fsText = null;
+
+    const H = CONFIG.WORLD_H;
+    const edge = name === "main" ? 408 : X * 2 + WIDE;
+    // How far the screen's left edge sits outside the play field.
+    const left = -(viewWidth() - CONFIG.WORLD_W) / 2;
+    this.screen.x = left;
+    this.shade.clear();
+    this.shade
+      .fillStyle(0x0d0f0c, 0.35)
+      .fillRect(-CONFIG.WORLD_W, 0, CONFIG.WORLD_W * 3, H);
+    this.shade.fillStyle(C.panel, 0.96).fillRect(left, 0, edge, H);
+    // the deadline: a painted line the horde must not cross
+    this.shade.fillStyle(C.amber, 1).fillRect(left + edge, 0, 8, H);
+
+    this[`_${name}`]();
+
+    if (name !== "main") {
+      this._button(X, H - 92, 150, 44, "Back", () => this._show("main"));
+    }
+  }
+
+  _main() {
+    const H = CONFIG.WORLD_H;
+    this._text(X - 4, 92, "DEADLINE", 90, C.bone, HEAD);
+    this._text(X, 198, "Zombie tower defense. Hold the line.", 17, C.dim);
+    this._rect(X, 246, 296, 2, C.line);
+
+    const rows = [
+      ["New game", () => this._show("mode")],
+      ["Load game", () => this._openSaves(), !SaveSystem.hasAny()],
+      ["Settings", () => this._show("settings")],
+      ["How to play", () => this._show("howto")],
+    ];
+    rows.forEach(([label, run, disabled], i) => {
+      const y = 274 + i * 70;
+      // The highlight runs from the screen edge to the deadline.
+      const bar = this._rect(0, y, 408, 60, C.amber).setAlpha(0.001);
+      const text = this._text(X, y + 30, label, 40, C.bone, HEAD).setOrigin(
+        0,
+        0.5,
+      );
+      if (disabled) {
+        text.setAlpha(0.3);
+        return;
+      }
+      const item = {
+        run,
+        paint: (on) => {
+          bar.setAlpha(on ? 1 : 0.001);
+          text.setColor(on ? C.ink : C.bone);
+        },
+      };
+      const index = this.items.push(item) - 1;
+      bar.setInteractive({ useHandCursor: true });
+      bar.on("pointerover", () => this._setFocus(index));
+      bar.on("pointerdown", run);
+    });
+    this._setFocus(0);
+
+    this._text(X, H - 52, "Arrow keys and Enter, or click", 14, C.dim);
+  }
+
+  _move(step) {
+    const n = this.items.length;
+    if (!n) return;
+    const from = this.focus < 0 && step < 0 ? 0 : this.focus;
+    this._setFocus((from + step + n) % n);
+  }
+
+  _setFocus(i) {
+    this.items[this.focus]?.paint(false);
+    this.focus = i;
+    this.items[i]?.paint(true);
+  }
+
+  _title(label) {
+    this._text(X, 36, label, 56, C.bone, HEAD);
+  }
+
+  _mode() {
+    this._title("Choose a mode");
+    const cards = [
+      [
+        "Standard",
+        "Survive 20 waves to win the level.",
+        "Level 1 is open. More maps are coming.",
+        "standard",
+        "tower_gunner",
+      ],
+      [
+        "Endless",
+        "The waves keep coming.",
+        "See how far you get before the line breaks.",
+        "endless",
+        "tower_tesla",
+      ],
+    ];
+    cards.forEach(([name, line, detail, mode, icon], i) => {
+      const y = 140 + i * 150;
+      const bg = this._rect(X, y, WIDE, 132, C.row).setInteractive({
+        useHandCursor: true,
+      });
+      bg.on("pointerover", () => bg.setStrokeStyle(3, C.amber));
+      bg.on("pointerout", () => bg.setStrokeStyle());
+      bg.on("pointerdown", () => this.scene.start("Game", { mode, level: 1 }));
+      this._image(X + 72, y + 66, `${icon}_base`, 96);
+      this._image(X + 72, y + 66, `${icon}_turret`, 96);
+      this._text(X + 148, y + 16, name, 40, C.amberText, HEAD);
+      this._text(X + 148, y + 68, line, 18, C.bone);
+      this._text(X + 148, y + 96, detail, 14, C.dim);
+    });
+  }
+
+  _openSaves(page = 0) {
+    this.page = page;
+    this.confirmKey = null;
+    this._show("saves");
+  }
+
+  _saves() {
+    this._title("Load game");
+    const saves = SaveSystem.list();
+    if (!saves.length) {
+      this._text(
+        X,
+        150,
+        "No saved games. Start a new game to create one.",
+        18,
+        C.dim,
       );
       return;
     }
+    const pages = Math.ceil(saves.length / PER_PAGE);
+    this.page = Math.min(this.page, pages - 1);
+    const start = this.page * PER_PAGE;
 
-    for (const save of saves.slice(0, 5)) {
-      const isAuto = save.key === "auto";
-      const date = new Date(save.timestamp || 0);
-      const dateStr =
-        date.toLocaleDateString() +
-        " " +
-        date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-      const typeLabel = isAuto ? "AUTO" : "MANUAL";
-      const modeLbl =
-        save.mode === "endless" ? "Endless" : `L${save.level || 1}`;
-
-      const cardY = y + 40;
-      this.savesPanel.add(
-        this.add
-          .rectangle(cx, cardY, 660, 76, 0x151d18, 1)
-          .setStrokeStyle(1, 0x2a3a31),
-      );
-
-      this.savesPanel.add(
-        this._txt(
-          cx - 310,
-          cardY - 16,
-          `${typeLabel}  ·  ${modeLbl}  ·  Wave ${save.wave}`,
-          { bold: true, size: 15 },
-        ),
-      );
-      this.savesPanel.add(
-        this._txt(
-          cx - 310,
-          cardY + 12,
-          `${save.lives}♥  ·  ◆${save.money}  ·  ${save.kills || 0} kills  ·  ${dateStr}`,
-          { size: 12, color: "#7b8d81" },
-        ),
-      );
-
-      const loadBg = this.add.rectangle(cx + 265, cardY, 76, 40, 0x84cc16, 1);
-      loadBg.setStrokeStyle(1, 0xa3e635);
-      loadBg.setInteractive({ useHandCursor: true });
-      loadBg.on("pointerdown", () =>
-        this.scene.start("Game", { loadFrom: save.key }),
-      );
-      loadBg.on("pointerover", () => loadBg.setFillStyle(0x9be02e, 1));
-      loadBg.on("pointerout", () => loadBg.setFillStyle(0x84cc16, 1));
-      const loadLbl = this._txt(cx + 265, cardY, "Load", {
-        bold: true,
-        size: 14,
-        color: "#0a1206",
-        originX: 0.5,
+    saves.slice(start, start + PER_PAGE).forEach((s, i) => {
+      const y = 128 + i * 100;
+      this._rect(X, y, WIDE, 86, C.row);
+      const mode = s.mode === "endless" ? "Endless" : `Level ${s.level || 1}`;
+      const kind = s.key === "auto" ? "autosave" : "manual save";
+      const when = new Date(s.timestamp || 0).toLocaleString([], {
+        dateStyle: "medium",
+        timeStyle: "short",
       });
-      loadLbl.setDepth(1);
+      this._text(X + 20, y + 10, `Wave ${s.wave}, ${mode}`, 30, C.bone, HEAD);
+      this._text(
+        X + 20,
+        y + 54,
+        `${s.lives} lives, ${s.money} coins, ${s.kills || 0} kills. ${when} (${kind})`,
+        13,
+        C.dim,
+      );
 
-      const delBg = this.add.rectangle(cx + 180, cardY, 60, 40, 0x1b2520, 1);
-      delBg.setStrokeStyle(1, 0x2a3a31);
-      delBg.setInteractive({ useHandCursor: true });
-      delBg.on("pointerdown", () => {
-        SaveSystem.delete(save.key);
-        this._buildSavesPanel();
-      });
-      delBg.on("pointerover", () => delBg.setFillStyle(0x4a1e1e, 1));
-      delBg.on("pointerout", () => delBg.setFillStyle(0x1b2520, 1));
-      const delLbl = this._txt(cx + 180, cardY, "Del", {
-        bold: true,
-        size: 14,
-        originX: 0.5,
-      });
-      delLbl.setDepth(1);
+      const sure = this.confirmKey === s.key;
+      this._button(
+        X + WIDE - 216,
+        y + 21,
+        100,
+        44,
+        sure ? "Sure?" : "Delete",
+        () => {
+          if (sure) SaveSystem.delete(s.key);
+          this.confirmKey = sure ? null : s.key;
+          this._show("saves");
+        },
+        sure ? C.red : C.line,
+      );
+      this._button(
+        X + WIDE - 104,
+        y + 21,
+        88,
+        44,
+        "Load",
+        () => this.scene.start("Game", { loadFrom: s.key }),
+        C.amber,
+      );
+    });
 
-      this.savesPanel.add([loadBg, loadLbl, delBg, delLbl]);
-      y += 84;
+    if (pages > 1) {
+      const y = CONFIG.WORLD_H - 92;
+      this._button(X + WIDE - 232, y, 110, 44, "Newer", () =>
+        this._openSaves((this.page + pages - 1) % pages),
+      );
+      this._button(X + WIDE - 110, y, 110, 44, "Older", () =>
+        this._openSaves((this.page + 1) % pages),
+      );
+      this._text(
+        X + 260,
+        y + 22,
+        `Page ${this.page + 1} of ${pages}`,
+        15,
+        C.dim,
+      ).setOrigin(0, 0.5);
     }
-
-    this._btn(this.savesPanel, cx, H - 55, 160, 44, "← Back", () =>
-      this._showPanel("main"),
-    );
   }
 
-  _buildSettingsPanel() {
-    this.settingsPanel.removeAll(true);
-    this.fullscreenStateText = null;
+  _settings() {
+    this._title("Settings");
+    const row = (i, title, sub) => {
+      const y = 132 + i * 82;
+      this._rect(X, y + 70, WIDE, 1, C.line);
+      this._text(X, y + 8, title, 20, C.bone);
+      this._text(X, y + 38, sub, 14, C.dim);
+      return y + 12;
+    };
+    const refresh = () =>
+      this.time.delayedCall(0, () => this._show("settings"));
+    const right = X + WIDE;
 
-    const W = CONFIG.WORLD_W;
-    const H = CONFIG.WORLD_H;
-    const cx = W / 2;
-
-    const header = this.add
-      .text(cx, 56, "SETTINGS", {
-        fontFamily: "system-ui, sans-serif",
-        fontSize: "24px",
-        fontStyle: "bold",
-        color: "#e4eee7",
-      })
-      .setOrigin(0.5, 0);
-    this.settingsPanel.add(header);
-
-    const rowY = [140, 205, 270, 335, 400];
-
-    // 1 — Resolution (segmented)
-    this._settingsLabel(
-      rowY[0],
+    let y = row(
+      0,
       "Resolution",
-      "Low = fastest  ·  High = sharpest (may lag)",
+      "Low runs fastest. High looks sharpest but may lag.",
     );
-    this._segmented(
-      rowY[0],
-      [
-        { value: "low", label: "Low" },
-        { value: "medium", label: "Medium" },
-        { value: "high", label: "High" },
-      ],
-      Settings.get("resolution"),
-      (val) => {
-        Settings.set("resolution", val);
-        this._applyResolution(Settings.getDpr());
-        this.time.delayedCall(0, () => this._buildSettingsPanel());
-      },
-    );
-
-    // 2 — Fullscreen
-    this._settingsLabel(rowY[1], "Fullscreen", "Toggle browser fullscreen");
-    const fs = this._toggleButton(rowY[1], !!document.fullscreenElement, () => {
-      try {
-        if (typeof this.scale.toggleFullscreen === "function") {
-          this.scale.toggleFullscreen();
-        } else if (document.fullscreenElement) {
-          document.exitFullscreen();
-        } else {
-          document.documentElement.requestFullscreen();
-        }
-      } catch (err) {
-        console.warn(err);
-      }
-    });
-    this.fullscreenStateText = fs.label;
-
-    // 3 — Screen Shake
-    this._settingsLabel(
-      rowY[2],
-      "Screen Shake",
-      "Camera shake on leaks and game over",
-    );
-    this._toggleButton(rowY[2], Settings.get("screenShake"), () => {
-      Settings.toggle("screenShake");
-      this.time.delayedCall(0, () => this._buildSettingsPanel());
-    });
-
-    // 4 — Show FPS
-    this._settingsLabel(rowY[3], "Show FPS", "Display frame rate in game");
-    this._toggleButton(rowY[3], Settings.get("showFps"), () => {
-      Settings.toggle("showFps");
-      this.time.delayedCall(0, () => this._buildSettingsPanel());
-    });
-
-    // 5 — Auto-save
-    this._settingsLabel(rowY[4], "Auto-save", "Save after each completed wave");
-    this._toggleButton(rowY[4], Settings.get("autoSave"), () => {
-      Settings.toggle("autoSave");
-      this.time.delayedCall(0, () => this._buildSettingsPanel());
-    });
-
-    const note = this.add
-      .text(cx, 452, "Settings are saved automatically on this device.", {
-        fontFamily: "system-ui, sans-serif",
-        fontSize: "12px",
-        color: "#55665c",
-      })
-      .setOrigin(0.5, 0);
-    this.settingsPanel.add(note);
-
-    this._btn(this.settingsPanel, cx, H - 55, 160, 44, "← Back", () =>
-      this._showPanel("main"),
-    );
-  }
-
-  _settingsLabel(y, title, sub) {
-    const leftX = CONFIG.WORLD_W / 2 - 320;
-    const t = this.add
-      .text(leftX, y - 10, title, {
-        fontFamily: "system-ui, sans-serif",
-        fontSize: "15px",
-        fontStyle: "bold",
-        color: "#e4eee7",
-      })
-      .setOrigin(0, 0.5);
-    const s = this.add
-      .text(leftX, y + 10, sub, {
-        fontFamily: "system-ui, sans-serif",
-        fontSize: "11px",
-        color: "#7b8d81",
-      })
-      .setOrigin(0, 0.5);
-    this.settingsPanel.add([t, s]);
-  }
-
-  _segmented(y, options, current, onSelect) {
-    const cx = CONFIG.WORLD_W / 2;
-    const rightEdge = cx + 320;
-    const segW = 86,
-      segH = 34,
-      gap = 6;
-    const total = options.length * segW + (options.length - 1) * gap;
-    const startX = rightEdge - total;
-
-    options.forEach((opt, i) => {
-      const bx = startX + i * (segW + gap) + segW / 2;
-      const selected = opt.value === current;
-
-      const bg = this.add.rectangle(
-        bx,
+    ["low", "medium", "high"].forEach((v, i) => {
+      const on = Settings.get("resolution") === v;
+      const label = v[0].toUpperCase() + v.slice(1);
+      this._button(
+        right - 300 + i * 102,
         y,
-        segW,
-        segH,
-        selected ? 0x84cc16 : 0x151d18,
-        1,
+        96,
+        42,
+        label,
+        () => {
+          Settings.set("resolution", v);
+          this._applyResolution(Settings.getDpr());
+          refresh();
+        },
+        on ? C.amber : C.line,
       );
-      bg.setStrokeStyle(selected ? 2 : 1, selected ? 0xa3e635 : 0x2a3a31);
-      bg.setInteractive({ useHandCursor: true });
-      bg.on("pointerdown", () => onSelect(opt.value));
-      if (!selected) {
-        bg.on("pointerover", () => bg.setFillStyle(0x1e2a23, 1));
-        bg.on("pointerout", () => bg.setFillStyle(0x151d18, 1));
-      }
+    });
 
-      const lbl = this.add
-        .text(bx, y, opt.label, {
-          fontFamily: "system-ui, sans-serif",
-          fontSize: "13px",
-          fontStyle: "bold",
-          color: selected ? "#0a1206" : "#e4eee7",
-        })
-        .setOrigin(0.5);
+    y = row(1, "Fullscreen", "Fill the whole display.");
+    const full = !!document.fullscreenElement;
+    this.fsText = this._button(
+      right - 96,
+      y,
+      96,
+      42,
+      full ? "On" : "Off",
+      () => this.scale.toggleFullscreen(),
+      C.line,
+    );
 
-      this.settingsPanel.add([bg, lbl]);
+    [
+      ["screenShake", "Screen shake", "Shake when zombies get through."],
+      ["showFps", "Frame rate", "Show FPS during a game."],
+      ["autoSave", "Autosave", "Save after each completed wave."],
+    ].forEach(([key, title, sub], i) => {
+      const by = row(i + 2, title, sub);
+      const on = Settings.get(key);
+      this._button(
+        right - 96,
+        by,
+        96,
+        42,
+        on ? "On" : "Off",
+        () => {
+          Settings.toggle(key);
+          refresh();
+        },
+        on ? C.amber : C.line,
+      );
     });
   }
 
-  _toggleButton(y, isOn, onClick) {
-    const cx = CONFIG.WORLD_W / 2;
-    const rightEdge = cx + 320;
-    const w = 86,
-      h = 34;
-    const bx = rightEdge - w / 2;
+  _howto() {
+    this._title("How to play");
+    this._text(
+      X,
+      112,
+      "Stop zombies from reaching your base. Each one that gets through costs lives.\nAt zero lives the game is over.",
+      16,
+      C.bone,
+    );
 
-    const bg = this.add.rectangle(bx, y, w, h, isOn ? 0x84cc16 : 0x151d18, 1);
-    bg.setStrokeStyle(isOn ? 2 : 1, isOn ? 0xa3e635 : 0x2a3a31);
-    bg.setInteractive({ useHandCursor: true });
-    bg.on("pointerdown", onClick);
-    bg.on("pointerover", () => bg.setFillStyle(isOn ? 0x9be02e : 0x1e2a23, 1));
-    bg.on("pointerout", () => bg.setFillStyle(isOn ? 0x84cc16 : 0x151d18, 1));
-
-    const lbl = this.add
-      .text(bx, y, isOn ? "On" : "Off", {
-        fontFamily: "system-ui, sans-serif",
-        fontSize: "13px",
-        fontStyle: "bold",
-        color: isOn ? "#0a1206" : "#e4eee7",
-      })
-      .setOrigin(0.5);
-
-    this.settingsPanel.add([bg, lbl]);
-    return { bg, label: lbl };
-  }
-
-  _applyResolution(dpr) {
-    try {
-      this.scale.resize(CONFIG.WORLD_W * dpr, CONFIG.WORLD_H * dpr);
-    } catch (err) {
-      console.warn("scale.resize failed:", err);
-    }
-    this.cameras.main.setZoom(dpr);
-    this.cameras.main.centerOn(CONFIG.WORLD_W / 2, CONFIG.WORLD_H / 2);
-  }
-
-  _buildHowToPanel() {
-    const W = CONFIG.WORLD_W;
-    const H = CONFIG.WORLD_H;
-    const cx = W / 2;
-    const leftX = cx - 320;
-    const maxWidth = 640;
-
-    let y = 60;
-
-    const header = this.add
-      .text(cx, y, "HOW TO PLAY", {
-        fontFamily: "system-ui, sans-serif",
-        fontSize: "24px",
-        fontStyle: "bold",
-        color: "#e4eee7",
-      })
-      .setOrigin(0.5, 0);
-    this.howtoPanel.add(header);
-    y += header.height + 24;
-
-    const sections = [
-      [
-        "MODES",
-        "Standard — 20 waves per level, victory at wave 20.\nEndless — Infinite waves, survive as long as you can.",
-      ],
-      [
-        "GOAL",
-        "Stop zombies from reaching the base. Each leak costs lives. Zero lives = game over.",
-      ],
-      [
-        "CONTROLS",
-        "Click a tower card, then click grass to place it.\nRight-click cancels. Click a placed tower to inspect.\n1-5 select towers  ·  Space pauses  ·  ESC cancels / menu",
-      ],
-      [
-        "TOWERS",
-        "Gunner — cheap rapid fire\nCryo — slows + burns nearby zombies\nCannon — splash damage against groups\nSniper — long range, huge damage\nTesla — chains lightning between enemies",
-      ],
-      [
-        "ENEMIES",
-        "Walker — basic\nRunner — fast, fragile\nBrute — tanky, slow\nAbomination — boss every 5 waves",
-      ],
-    ];
-
-    for (const [title, body] of sections) {
-      const t = this.add
-        .text(leftX, y, title, {
-          fontFamily: "system-ui, sans-serif",
-          fontSize: "12px",
-          fontStyle: "bold",
-          color: "#a3e635",
-        })
-        .setOrigin(0, 0);
-      this.howtoPanel.add(t);
-      y += t.height + 4;
-
-      const b = this.add
-        .text(leftX, y, body, {
-          fontFamily: "system-ui, sans-serif",
-          fontSize: "13px",
-          color: "#7b8d81",
-          lineSpacing: 4,
-          wordWrap: { width: maxWidth },
-        })
-        .setOrigin(0, 0);
-      this.howtoPanel.add(b);
-      y += b.height + 14;
-    }
-
-    this._btn(this.howtoPanel, cx, H - 55, 160, 44, "← Back", () =>
-      this._showPanel("main"),
+    const list = (y, heading, entries) => {
+      this._text(X, y, heading, 28, C.amberText, HEAD);
+      entries.forEach(([icon, name, note], i) => {
+        const col = X + (i % 2) * 344;
+        const ry = y + 62 + Math.floor(i / 2) * 54;
+        icon.forEach((key) => this._image(col + 22, ry, key, 48));
+        this._text(col + 54, ry - 19, name, 16, C.bone);
+        this._text(col + 54, ry + 2, note, 13, C.dim);
+      });
+    };
+    const tower = (t) => [`tower_${t}_base`, `tower_${t}_turret`];
+    list(170, "Towers", [
+      [tower("gunner"), "Gunner", "Cheap, rapid fire"],
+      [tower("frost"), "Cryo", "Slows and burns nearby zombies"],
+      [tower("cannon"), "Cannon", "Splash damage for groups"],
+      [tower("sniper"), "Sniper", "Long range, heavy damage"],
+      [tower("tesla"), "Tesla", "Lightning jumps between enemies"],
+    ]);
+    list(382, "Enemies", [
+      [["walker_0"], "Walker", "The basic zombie"],
+      [["runner_0"], "Runner", "Fast but fragile"],
+      [["brute_0"], "Brute", "Slow and tough"],
+      [["boss_0"], "Abomination", "Boss, every 5th wave"],
+    ]);
+    this._text(
+      X,
+      548,
+      "Click a tower card, then grass, to place it. Click a tower to inspect it.\nKeys 1 to 5 pick towers, Space pauses, Esc or right-click cancels.",
+      14,
+      C.dim,
     );
   }
 
   /* ─────────── HELPERS ─────────── */
 
-  _btn(
-    container,
-    cx,
-    cy,
-    w,
-    h,
-    text,
-    onClick,
-    primary = false,
-    disabled = false,
-  ) {
-    const fill = primary ? 0x84cc16 : 0x151d18;
-    const stroke = primary ? 0xa3e635 : 0x2a3a31;
-    const textColor = primary ? "#0a1206" : "#e4eee7";
-
-    const bg = this.add.rectangle(cx, cy, w, h, fill, 1);
-    bg.setStrokeStyle(primary ? 2 : 1, stroke);
-
-    if (!disabled) {
-      bg.setInteractive({ useHandCursor: true });
-      bg.on("pointerdown", onClick);
-      bg.on("pointerover", () =>
-        bg.setFillStyle(primary ? 0x9be02e : 0x1e2a23, 1),
-      );
-      bg.on("pointerout", () => bg.setFillStyle(fill, 1));
-    } else {
-      bg.setAlpha(0.4);
-    }
-
-    const lbl = this.add
-      .text(cx, cy, text, {
-        fontFamily: "system-ui, sans-serif",
-        fontSize: "18px",
-        fontStyle: "bold",
-        color: textColor,
-      })
-      .setOrigin(0.5);
-
-    if (disabled) lbl.setAlpha(0.4);
-
-    container.add([bg, lbl]);
-    return { bg, lbl };
+  _text(x, y, str, size, color, font = BODY) {
+    const t = this.add.text(x, y, str, {
+      fontFamily: font,
+      fontSize: `${size}px`,
+      fontStyle: font === HEAD ? "800" : "500",
+      color,
+      lineSpacing: 4,
+      resolution: Settings.getDpr(),
+    });
+    this.screen.add(t);
+    return t;
   }
 
-  _txt(x, y, text, opts = {}) {
-    const style = {
-      fontFamily: "system-ui, sans-serif",
-      fontSize: (opts.size || 16) + "px",
-      fontStyle: opts.bold ? "bold" : "normal",
-      color: opts.color || "#e4eee7",
-      align: "left",
-    };
-    if (opts.multi) style.lineSpacing = 4;
+  _rect(x, y, w, h, color) {
+    const r = this.add.rectangle(x, y, w, h, color).setOrigin(0);
+    this.screen.add(r);
+    return r;
+  }
 
-    return this.add
-      .text(x, y, text, style)
-      .setOrigin(opts.originX === 0.5 ? 0.5 : 0, 0.5);
+  _image(x, y, key, size) {
+    this.screen.add(this.add.image(x, y, key).setDisplaySize(size, size));
+  }
+
+  _button(x, y, w, h, label, onClick, fill = C.line) {
+    const bg = this._rect(x, y, w, h, fill).setInteractive({
+      useHandCursor: true,
+    });
+    bg.on("pointerdown", onClick);
+    bg.on("pointerover", () => bg.setStrokeStyle(2, 0xe8e1cd));
+    bg.on("pointerout", () => bg.setStrokeStyle());
+    return this._text(
+      x + w / 2,
+      y + h / 2,
+      label,
+      16,
+      fill === C.amber ? C.ink : C.bone,
+    ).setOrigin(0.5);
+  }
+
+  _applyResolution(dpr) {
+    this.scale.setGameSize(viewWidth() * dpr, CONFIG.WORLD_H * dpr);
+    this.cameras.main.setZoom(dpr);
+    this.cameras.main.centerOn(CONFIG.WORLD_W / 2, CONFIG.WORLD_H / 2);
   }
 }

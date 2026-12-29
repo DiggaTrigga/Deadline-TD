@@ -6,6 +6,9 @@ import Zombie from "../entities/Zombie.js";
 import Projectile from "../entities/Projectile.js";
 import WaveManager from "../systems/WaveManager.js";
 import SaveSystem from "../systems/SaveSystem.js";
+import { fillSides } from "../view.js";
+import Hud from "../ui/Hud.js";
+import Shop from "../ui/Shop.js";
 
 const ANIM_FPS = { walker: 8, runner: 12, brute: 6, boss: 5 };
 
@@ -34,6 +37,7 @@ export default class GameScene extends Phaser.Scene {
     this.paused = false;
     this.speedMultiplier = 1;
     this.pauseOverlay = null;
+    this.ownsAuto = data?.loadFrom === "auto";
     this.fpsText = null;
 
     if (!this._buildTilemap()) {
@@ -126,6 +130,8 @@ export default class GameScene extends Phaser.Scene {
       .setDepth(1);
     map.createLayer("decor", tileset, 0, 0).setScale(S).setDepth(2);
 
+    fillSides(this, map, tileset);
+
     this.map = map;
     this.pathLayer = pathLayer;
 
@@ -205,108 +211,6 @@ export default class GameScene extends Phaser.Scene {
     }
   }
 
-  /* ─────────── HUD ─────────── */
-
-  _buildHUD() {
-    const W = CONFIG.WORLD_W;
-    const HUD_H = 60;
-
-    this.add
-      .rectangle(W / 2, HUD_H / 2, W, HUD_H, 0x0f1512, 0.95)
-      .setStrokeStyle(1, 0x1e2a23)
-      .setDepth(100);
-
-    const heart = this.add.image(44, HUD_H / 2, "icon_heart");
-    heart.setDisplaySize(26, 26).setDepth(101);
-
-    this.livesText = this.add
-      .text(62, HUD_H / 2, String(this.lives), {
-        fontFamily: "system-ui, sans-serif",
-        fontSize: "20px",
-        fontStyle: "bold",
-        color: "#f87171",
-      })
-      .setOrigin(0, 0.5)
-      .setDepth(101);
-
-    const coin = this.add.image(154, HUD_H / 2, "icon_coin");
-    coin.setDisplaySize(26, 26).setDepth(101);
-
-    this.moneyText = this.add
-      .text(172, HUD_H / 2, String(this.money), {
-        fontFamily: "system-ui, sans-serif",
-        fontSize: "20px",
-        fontStyle: "bold",
-        color: "#fbbf24",
-      })
-      .setOrigin(0, 0.5)
-      .setDepth(101);
-
-    const skull = this.add.image(280, HUD_H / 2, "icon_skull");
-    skull.setDisplaySize(26, 26).setDepth(101);
-
-    this.waveText = this.add
-      .text(298, HUD_H / 2, "", {
-        fontFamily: "system-ui, sans-serif",
-        fontSize: "20px",
-        fontStyle: "bold",
-        color: "#e4eee7",
-      })
-      .setOrigin(0, 0.5)
-      .setDepth(101);
-  }
-
-  _buildHUDControls() {
-    const W = CONFIG.WORLD_W;
-    const cy = 30;
-
-    const speedBg = this.add.rectangle(W - 88, cy, 42, 34, 0x151d18, 1);
-    speedBg.setStrokeStyle(1, 0x1e2a23);
-    speedBg.setDepth(101);
-    speedBg.setInteractive({ useHandCursor: true });
-    speedBg.on("pointerdown", () => this._cycleSpeed());
-    speedBg.on("pointerover", () => speedBg.setFillStyle(0x1e2a23, 1));
-    speedBg.on("pointerout", () => speedBg.setFillStyle(0x151d18, 1));
-
-    this.speedButtonText = this.add
-      .text(W - 88, cy, "1×", {
-        fontFamily: "system-ui, sans-serif",
-        fontSize: "14px",
-        fontStyle: "bold",
-        color: "#e4eee7",
-      })
-      .setOrigin(0.5)
-      .setDepth(102);
-
-    const pauseBg = this.add.rectangle(W - 40, cy, 42, 34, 0x151d18, 1);
-    pauseBg.setStrokeStyle(1, 0x1e2a23);
-    pauseBg.setDepth(101);
-    pauseBg.setInteractive({ useHandCursor: true });
-    pauseBg.on("pointerdown", () => this._togglePause());
-    pauseBg.on("pointerover", () => pauseBg.setFillStyle(0x1e2a23, 1));
-    pauseBg.on("pointerout", () => pauseBg.setFillStyle(0x151d18, 1));
-
-    this.add
-      .text(W - 40, cy, "❚❚", {
-        fontFamily: "system-ui, sans-serif",
-        fontSize: "13px",
-        fontStyle: "bold",
-        color: "#e4eee7",
-      })
-      .setOrigin(0.5)
-      .setDepth(102);
-  }
-
-  _updateHUD() {
-    this.livesText.setText(String(Math.max(0, this.lives)));
-    this.moneyText.setText(String(Math.floor(this.money)));
-    if (this.mode === "endless") {
-      this.waveText.setText(`${this.wave} / ∞`);
-    } else {
-      this.waveText.setText(`${this.wave}/${CONFIG.TOTAL_WAVES}`);
-    }
-  }
-
   /* ─────────── SPEED / PAUSE ─────────── */
 
   _cycleSpeed() {
@@ -337,7 +241,9 @@ export default class GameScene extends Phaser.Scene {
 
     const elements = [];
 
-    const dim = this.add.rectangle(cx, cy, W, H, 0x000000, 0.78).setDepth(200);
+    const dim = this.add
+      .rectangle(cx, cy, W * 3, H, 0x000000, 0.78)
+      .setDepth(200);
     dim.setInteractive();
     elements.push(dim);
 
@@ -414,7 +320,7 @@ export default class GameScene extends Phaser.Scene {
       "Main Menu",
       () => {
         if (!this.waveManager.active && Settings.get("autoSave")) {
-          SaveSystem.autoSave(this._serializeForSave());
+          this._autoSave();
         }
         this._destroyPauseOverlay();
         this.scene.start("Menu");
@@ -502,6 +408,7 @@ export default class GameScene extends Phaser.Scene {
     return {
       mode: this.mode,
       level: this.level,
+      cols: this.map.width,
       money: Math.floor(this.money),
       lives: this.lives,
       wave: this.waveManager.wave,
@@ -528,7 +435,14 @@ export default class GameScene extends Phaser.Scene {
     this.waveManager.active = false;
 
     for (const td of data.towers || []) {
-      const t = new Tower(this, td.type, td.gridX, td.gridY);
+      // A save made on a different map width is shifted to stay beside the road.
+      const shift = (this.map.width - (data.cols || 18)) / 2;
+      const gx = td.gridX + shift;
+      if (gx < 0 || gx >= this.map.width) {
+        this.money += td.invested || 0; // no room on this map: refund it
+        return;
+      }
+      const t = new Tower(this, td.type, gx, td.gridY);
       t.level = td.level;
       t.invested = td.invested;
       this.towers.push(t);
@@ -537,6 +451,11 @@ export default class GameScene extends Phaser.Scene {
     const canContinue =
       this.mode === "endless" || data.wave < CONFIG.TOTAL_WAVES;
     if (canContinue) this._showWaveButton();
+  }
+
+  _autoSave() {
+    SaveSystem.autoSave(this._serializeForSave());
+    this.ownsAuto = true;
   }
 
   /* ─────────── WAVE ─────────── */
@@ -599,7 +518,7 @@ export default class GameScene extends Phaser.Scene {
       return;
     }
 
-    if (Settings.get("autoSave")) SaveSystem.autoSave(this._serializeForSave());
+    if (Settings.get("autoSave")) this._autoSave();
     this._showWaveButton();
   }
 
@@ -788,6 +707,8 @@ export default class GameScene extends Phaser.Scene {
 
   _endGame(victory) {
     this.gameOver = true;
+    // Manual saves are kept; an autosave from another run is left alone.
+    if (this.ownsAuto) SaveSystem.delete("auto");
     this._destroyPauseOverlay();
 
     if (Settings.get("screenShake")) {
@@ -797,7 +718,7 @@ export default class GameScene extends Phaser.Scene {
     const W = CONFIG.WORLD_W;
     const H = CONFIG.WORLD_H;
 
-    this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.78).setDepth(200);
+    this.add.rectangle(W / 2, H / 2, W * 3, H, 0x000000, 0.78).setDepth(200);
 
     this.add
       .text(W / 2, H / 2 - 90, victory ? "VICTORY" : "GAME OVER", {
@@ -831,7 +752,7 @@ export default class GameScene extends Phaser.Scene {
       .text(
         W / 2,
         H / 2 + 6,
-        `${this.kills} kills  ·  ◆${Math.floor(this.money)} earned  ·  ${this.lives} lives left`,
+        `${this.kills} kills  ·  ◆${Math.floor(this.money)} coins left  ·  ${this.lives} lives left`,
         {
           fontFamily: "system-ui, sans-serif",
           fontSize: "14px",
@@ -860,263 +781,6 @@ export default class GameScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(202);
   }
-
-  /* ─────────── SHOP ─────────── */
-
-  _buildShop() {
-    const W = CONFIG.WORLD_W;
-    const H = CONFIG.WORLD_H;
-    const BAR_H = 78;
-    const BAR_Y = H - BAR_H / 2;
-
-    this.add
-      .rectangle(W / 2, BAR_Y, W, BAR_H, 0x0f1512, 0.95)
-      .setStrokeStyle(1, 0x1e2a23)
-      .setDepth(100);
-
-    this.shopCards = {};
-
-    const CARD_W = 130,
-      CARD_H = 62,
-      GAP = 8;
-    const TOTAL_W =
-      TOWER_ORDER.length * CARD_W + (TOWER_ORDER.length - 1) * GAP;
-    const START_X = (W - TOTAL_W) / 2 + CARD_W / 2;
-
-    TOWER_ORDER.forEach((type, i) => {
-      const cx = START_X + i * (CARD_W + GAP);
-      const cy = BAR_Y;
-      const data = TOWERS[type];
-      const iconX = cx - CARD_W / 2 + 30;
-      const iconY = cy;
-
-      const bg = this.add.rectangle(cx, cy, CARD_W, CARD_H, 0x151d18, 1);
-      bg.setStrokeStyle(1, 0x1e2a23);
-      bg.setDepth(101);
-      bg.setInteractive({ useHandCursor: true });
-      bg.on("pointerdown", () => this.selectTowerType(type));
-      bg.on("pointerover", () => {
-        if (this.placingType === type) return;
-        if (this.money < data.cost) return;
-        bg.setFillStyle(0x1b2520, 1);
-      });
-      bg.on("pointerout", () => this._updateShop());
-
-      const iconBase = this.add.sprite(iconX, iconY, `tower_${type}_base`);
-      iconBase.setDisplaySize(42, 42).setDepth(102);
-
-      const iconTurret = this.add.sprite(iconX, iconY, `tower_${type}_turret`);
-      iconTurret
-        .setDisplaySize(42, 42)
-        .setDepth(103)
-        .setRotation(-Math.PI / 4);
-
-      const nameText = this.add
-        .text(cx - CARD_W / 2 + 58, cy - 12, data.name, {
-          fontFamily: "system-ui, sans-serif",
-          fontSize: "13px",
-          fontStyle: "bold",
-          color: "#e4eee7",
-        })
-        .setOrigin(0, 0.5)
-        .setDepth(104);
-
-      const costText = this.add
-        .text(cx - CARD_W / 2 + 58, cy + 10, `◆ ${data.cost}`, {
-          fontFamily: "system-ui, sans-serif",
-          fontSize: "13px",
-          color: "#fbbf24",
-        })
-        .setOrigin(0, 0.5)
-        .setDepth(104);
-
-      this.shopCards[type] = { bg, iconBase, iconTurret, nameText, costText };
-    });
-  }
-
-  _updateShop() {
-    TOWER_ORDER.forEach((type) => {
-      const card = this.shopCards[type];
-      if (!card) return;
-
-      const affordable = this.money >= TOWERS[type].cost;
-      const selected = this.placingType === type;
-      const alpha = affordable ? 1 : 0.4;
-
-      card.bg.setAlpha(alpha);
-      card.iconBase.setAlpha(alpha);
-      card.iconTurret.setAlpha(alpha);
-      card.nameText.setAlpha(alpha);
-      card.costText.setAlpha(alpha);
-
-      if (selected) {
-        card.bg.setStrokeStyle(2, 0xa3e635, 1);
-        card.bg.setFillStyle(0x1e3018, 1);
-      } else {
-        card.bg.setStrokeStyle(1, 0x1e2a23, 1);
-        card.bg.setFillStyle(0x151d18, 1);
-      }
-    });
-  }
-
-  selectTowerType(type) {
-    if (this.paused || this.gameOver) return;
-    if (this.money < TOWERS[type].cost) return;
-    if (this.placingType === type) this.placingType = null;
-    else {
-      this.placingType = type;
-      this._deselectTower();
-    }
-    this._updateShop();
-    this._updateGhost();
-  }
-
-  /* ─────────── INSPECTOR ─────────── */
-
-  _buildInspector() {
-    const W = CONFIG.WORLD_W;
-    const PW = 220,
-      PH = 220;
-    const PX = W - PW - 12;
-    const PY = 70;
-
-    const bg = this.add.graphics().setDepth(100).setVisible(false);
-    bg.fillStyle(0x0f1512, 0.95);
-    bg.fillRoundedRect(PX, PY, PW, PH, 12);
-    bg.lineStyle(1, 0x2a3a31);
-    bg.strokeRoundedRect(PX, PY, PW, PH, 12);
-
-    const nameText = this.add
-      .text(PX + 16, PY + 16, "", {
-        fontFamily: "system-ui, sans-serif",
-        fontSize: "16px",
-        fontStyle: "bold",
-        color: "#e4eee7",
-      })
-      .setDepth(101)
-      .setVisible(false);
-
-    const levelText = this.add
-      .text(PX + PW - 16, PY + 18, "", {
-        fontFamily: "system-ui, sans-serif",
-        fontSize: "12px",
-        fontStyle: "bold",
-        color: "#a3e635",
-      })
-      .setOrigin(1, 0)
-      .setDepth(101)
-      .setVisible(false);
-
-    const statsText = this.add
-      .text(PX + 16, PY + 52, "", {
-        fontFamily: "system-ui, sans-serif",
-        fontSize: "13px",
-        color: "#7b8d81",
-        lineSpacing: 8,
-      })
-      .setDepth(101)
-      .setVisible(false);
-
-    const upgradeBtn = this._inspectorButton(
-      PX + PW / 2,
-      PY + PH - 76,
-      PW - 32,
-      36,
-      "Upgrade",
-      () => this.upgradeSelected(),
-    );
-    const sellBtn = this._inspectorButton(
-      PX + PW / 2,
-      PY + PH - 34,
-      PW - 32,
-      36,
-      "Sell",
-      () => this.sellSelected(),
-    );
-
-    upgradeBtn.bg.setDepth(101).setVisible(false);
-    upgradeBtn.label.setDepth(102).setVisible(false);
-    sellBtn.bg.setDepth(101).setVisible(false);
-    sellBtn.label.setDepth(102).setVisible(false);
-
-    this.inspectorElements = [
-      bg,
-      nameText,
-      levelText,
-      statsText,
-      upgradeBtn.bg,
-      upgradeBtn.label,
-      sellBtn.bg,
-      sellBtn.label,
-    ];
-    this.inspectorName = nameText;
-    this.inspectorLevel = levelText;
-    this.inspectorStats = statsText;
-    this.inspectorUpgrade = upgradeBtn;
-    this.inspectorSell = sellBtn;
-  }
-
-  _inspectorButton(cx, cy, w, h, text, onClick) {
-    const bg = this.add.rectangle(cx, cy, w, h, 0x1b2520, 1);
-    bg.setStrokeStyle(1, 0x2a3a31);
-    bg.setInteractive({ useHandCursor: true });
-    bg.on("pointerdown", () => onClick());
-    bg.on("pointerover", () => bg.setFillStyle(0x2a3a31, 1));
-    bg.on("pointerout", () => bg.setFillStyle(0x1b2520, 1));
-
-    const label = this.add
-      .text(cx, cy, text, {
-        fontFamily: "system-ui, sans-serif",
-        fontSize: "13px",
-        fontStyle: "bold",
-        color: "#e4eee7",
-      })
-      .setOrigin(0.5);
-
-    return { bg, label };
-  }
-
-  _setInspectorVisible(v) {
-    for (const el of this.inspectorElements) el.setVisible(v);
-  }
-
-  _updateInspector() {
-    const t = this.selectedTower;
-    if (!t) {
-      this._setInspectorVisible(false);
-      return;
-    }
-    this._setInspectorVisible(true);
-
-    const data = TOWERS[t.type];
-    const s = t.getStats();
-
-    this.inspectorName.setText(data.name);
-    this.inspectorLevel.setText(`Lv ${t.level}`);
-
-    let statsStr;
-    if (t.type === "frost") {
-      statsStr = `Slow: ${Math.round(s.slow * 100)}%\nRange: ${Math.round(s.range)}\nBurn: ${s.dot}/s`;
-    } else if (t.type === "tesla") {
-      statsStr = `Damage: ${s.damage}\nChain: ${s.chain}\nRange: ${Math.round(s.range)}`;
-    } else {
-      statsStr = `Damage: ${s.damage}\nRate: ${(1 / s.cooldown).toFixed(2)}/s\nRange: ${Math.round(s.range)}`;
-    }
-    this.inspectorStats.setText(statsStr);
-
-    if (t.level >= CONFIG.MAX_LEVEL) {
-      this.inspectorUpgrade.label.setText("MAX LEVEL");
-      this.inspectorUpgrade.bg.setAlpha(0.4);
-    } else {
-      const cost = t.getUpgradeCost();
-      this.inspectorUpgrade.label.setText(`Upgrade  ◆ ${cost}`);
-      this.inspectorUpgrade.bg.setAlpha(this.money >= cost ? 1 : 0.4);
-    }
-
-    this.inspectorSell.label.setText(`Sell  ◆ ${t.getSellValue()}`);
-  }
-
-  /* ─────────── GHOST + RANGE ─────────── */
 
   _createGhost() {
     const T = CONFIG.TILE_DISPLAY;
@@ -1198,7 +862,8 @@ export default class GameScene extends Phaser.Scene {
   /* ─────────── PLACEMENT ─────────── */
 
   _canPlaceAt(gx, gy) {
-    if (gx < 0 || gy < 0 || gx >= 18 || gy >= 11) return false;
+    if (gx < 0 || gy < 0 || gx >= this.map.width || gy >= this.map.height)
+      return false;
     const pathTile = this.pathLayer.getTileAt(gx, gy);
     if (pathTile && pathTile.index > 0) return false;
     if (this.towers.some((t) => t.gridX === gx && t.gridY === gy)) return false;
@@ -1276,7 +941,18 @@ export default class GameScene extends Phaser.Scene {
   /* ─────────── INPUT ─────────── */
 
   _setupInput() {
-    this.game.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+    const canvas = this.game.canvas;
+    const onContextMenu = (e) => e.preventDefault();
+    const onMouseLeave = () => {
+      this.pointerGrid = { x: -1, y: -1 };
+      this._updateGhost();
+    };
+    canvas.addEventListener("contextmenu", onContextMenu);
+    canvas.addEventListener("mouseleave", onMouseLeave);
+    this.events.once("shutdown", () => {
+      canvas.removeEventListener("contextmenu", onContextMenu);
+      canvas.removeEventListener("mouseleave", onMouseLeave);
+    });
 
     this.input.on("pointermove", (pointer, currentlyOver) => {
       if (this.paused || this.gameOver) {
@@ -1315,12 +991,11 @@ export default class GameScene extends Phaser.Scene {
       else this._selectTowerAt(gx, gy);
     });
 
-    this.game.canvas.addEventListener("mouseleave", () => {
-      this.pointerGrid = { x: -1, y: -1 };
-      this._updateGhost();
-    });
-
     this.input.keyboard.on("keydown-ESC", () => {
+      if (this.gameOver) {
+        this.scene.start("Menu");
+        return;
+      }
       if (this.paused) {
         this._resumeFromPause();
         return;
@@ -1332,7 +1007,8 @@ export default class GameScene extends Phaser.Scene {
       } else if (this.selectedTower) {
         this._deselectTower();
       } else {
-        this.scene.start("Menu");
+        // Leaving is a deliberate choice from the pause menu.
+        this._showPauseOverlay();
       }
     });
 
@@ -1344,9 +1020,17 @@ export default class GameScene extends Phaser.Scene {
     this.input.keyboard.on("keydown-P", () => this._togglePause());
 
     TOWER_ORDER.forEach((type, i) => {
-      this.input.keyboard.on(`keydown-${i + 1}`, () =>
-        this.selectTowerType(type),
+      this.input.keyboard.on(
+        `keydown-${["ONE", "TWO", "THREE", "FOUR", "FIVE"][i]}`,
+        () => this.selectTowerType(type),
       );
     });
+  }
+}
+
+for (const part of [Hud, Shop]) {
+  for (const name of Object.getOwnPropertyNames(part.prototype)) {
+    if (name !== "constructor")
+      GameScene.prototype[name] = part.prototype[name];
   }
 }

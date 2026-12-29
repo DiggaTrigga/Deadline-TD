@@ -12,6 +12,8 @@
     "vite": "^8.4.6"
   },
   "dependencies": {
+    "@fontsource/barlow": "^6.0.1",
+    "@fontsource/big-shoulders-stencil-display": "^6.0.1",
     "phaser": "^4.3.0"
   }
 }

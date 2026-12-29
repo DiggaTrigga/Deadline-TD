@@ -63,6 +63,10 @@ export default class BootScene extends Phaser.Scene {
   }
 
   create() {
-    this.scene.start("Menu");
+    // Canvas text does not redraw when a web font arrives late, so wait for it.
+    Promise.all([
+      document.fonts.load('800 40px "Big Shoulders Stencil Display"'),
+      document.fonts.load("500 16px Barlow"),
+    ]).finally(() => this.scene.start("Menu"));
   }
 }
