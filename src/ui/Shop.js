@@ -11,8 +11,8 @@ export default class Shop {
     const BAR_Y = H - BAR_H / 2;
 
     this.add
-      .rectangle(W / 2, BAR_Y, W * 3, BAR_H, 0x0f1512, 0.95)
-      .setStrokeStyle(1, 0x1e2a23)
+      .rectangle(W / 2, BAR_Y, W * 3, BAR_H, 0x1b1d1a, 0.95)
+      .setStrokeStyle(1, 0x262923)
       .setDepth(100);
 
     this.shopCards = {};
@@ -32,14 +32,14 @@ export default class Shop {
       const iconY = cy;
 
       const bg = this.add.rectangle(cx, cy, CARD_W, CARD_H, 0x151d18, 1);
-      bg.setStrokeStyle(1, 0x1e2a23);
+      bg.setStrokeStyle(1, 0x262923);
       bg.setDepth(101);
       bg.setInteractive({ useHandCursor: true });
       bg.on("pointerdown", () => this.selectTowerType(type));
       bg.on("pointerover", () => {
         if (this.placingType === type) return;
-        if (this.money < data.cost) return;
-        bg.setFillStyle(0x1b2520, 1);
+        if (this.money < this._priceOf(type)) return;
+        bg.setFillStyle(0x3a4034, 1);
       });
       bg.on("pointerout", () => this._updateShop());
 
@@ -54,17 +54,17 @@ export default class Shop {
 
       const nameText = this.add
         .text(cx - CARD_W / 2 + 58, cy - 12, data.name, {
-          fontFamily: "system-ui, sans-serif",
+          fontFamily: "Barlow, sans-serif",
           fontSize: "13px",
           fontStyle: "bold",
-          color: "#e4eee7",
+          color: "#e8e1cd",
         })
         .setOrigin(0, 0.5)
         .setDepth(104);
 
       const costText = this.add
         .text(cx - CARD_W / 2 + 58, cy + 10, `◆ ${data.cost}`, {
-          fontFamily: "system-ui, sans-serif",
+          fontFamily: "Barlow, sans-serif",
           fontSize: "13px",
           color: "#fbbf24",
         })
@@ -80,7 +80,7 @@ export default class Shop {
       const card = this.shopCards[type];
       if (!card) return;
 
-      const affordable = this.money >= TOWERS[type].cost;
+      const affordable = this.money >= this._priceOf(type);
       const selected = this.placingType === type;
       const alpha = affordable ? 1 : 0.4;
 
@@ -88,13 +88,13 @@ export default class Shop {
       card.iconBase.setAlpha(alpha);
       card.iconTurret.setAlpha(alpha);
       card.nameText.setAlpha(alpha);
-      card.costText.setAlpha(alpha);
+      card.costText.setText(`◆ ${this._priceOf(type)}`).setAlpha(alpha);
 
       if (selected) {
-        card.bg.setStrokeStyle(2, 0xa3e635, 1);
+        card.bg.setStrokeStyle(2, 0xe8a820, 1);
         card.bg.setFillStyle(0x1e3018, 1);
       } else {
-        card.bg.setStrokeStyle(1, 0x1e2a23, 1);
+        card.bg.setStrokeStyle(1, 0x262923, 1);
         card.bg.setFillStyle(0x151d18, 1);
       }
     });
@@ -102,7 +102,7 @@ export default class Shop {
 
   selectTowerType(type) {
     if (this.paused || this.gameOver) return;
-    if (this.money < TOWERS[type].cost) return;
+    if (this.money < this._priceOf(type)) return;
     if (this.placingType === type) this.placingType = null;
     else {
       this.placingType = type;
@@ -122,27 +122,27 @@ export default class Shop {
     const PY = 70;
 
     const bg = this.add.graphics().setDepth(100).setVisible(false);
-    bg.fillStyle(0x0f1512, 0.95);
+    bg.fillStyle(0x1b1d1a, 0.95);
     bg.fillRoundedRect(PX, PY, PW, PH, 12);
-    bg.lineStyle(1, 0x2a3a31);
+    bg.lineStyle(1, 0x565c4c);
     bg.strokeRoundedRect(PX, PY, PW, PH, 12);
 
     const nameText = this.add
       .text(PX + 16, PY + 16, "", {
-        fontFamily: "system-ui, sans-serif",
+        fontFamily: "Barlow, sans-serif",
         fontSize: "16px",
         fontStyle: "bold",
-        color: "#e4eee7",
+        color: "#e8e1cd",
       })
       .setDepth(101)
       .setVisible(false);
 
     const levelText = this.add
       .text(PX + PW - 16, PY + 18, "", {
-        fontFamily: "system-ui, sans-serif",
+        fontFamily: "Barlow, sans-serif",
         fontSize: "12px",
         fontStyle: "bold",
-        color: "#a3e635",
+        color: "#e8a820",
       })
       .setOrigin(1, 0)
       .setDepth(101)
@@ -150,9 +150,9 @@ export default class Shop {
 
     const statsText = this.add
       .text(PX + 16, PY + 52, "", {
-        fontFamily: "system-ui, sans-serif",
+        fontFamily: "Barlow, sans-serif",
         fontSize: "13px",
-        color: "#7b8d81",
+        color: "#9a988a",
         lineSpacing: 8,
       })
       .setDepth(101)
@@ -198,19 +198,19 @@ export default class Shop {
   }
 
   _inspectorButton(cx, cy, w, h, text, onClick) {
-    const bg = this.add.rectangle(cx, cy, w, h, 0x1b2520, 1);
-    bg.setStrokeStyle(1, 0x2a3a31);
+    const bg = this.add.rectangle(cx, cy, w, h, 0x3a4034, 1);
+    bg.setStrokeStyle(1, 0x565c4c);
     bg.setInteractive({ useHandCursor: true });
     bg.on("pointerdown", () => onClick());
-    bg.on("pointerover", () => bg.setFillStyle(0x2a3a31, 1));
-    bg.on("pointerout", () => bg.setFillStyle(0x1b2520, 1));
+    bg.on("pointerover", () => bg.setFillStyle(0x565c4c, 1));
+    bg.on("pointerout", () => bg.setFillStyle(0x3a4034, 1));
 
     const label = this.add
       .text(cx, cy, text, {
-        fontFamily: "system-ui, sans-serif",
+        fontFamily: "Barlow, sans-serif",
         fontSize: "13px",
         fontStyle: "bold",
-        color: "#e4eee7",
+        color: "#e8e1cd",
       })
       .setOrigin(0.5);
 

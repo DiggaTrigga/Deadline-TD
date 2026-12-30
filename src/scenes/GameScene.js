@@ -1,5 +1,11 @@
 import Phaser from "phaser";
-import { CONFIG, TOWERS, TOWER_ORDER, ZOMBIE_DISPLAY_SIZE } from "../config.js";
+import {
+  CONFIG,
+  TOWERS,
+  TOWER_ORDER,
+  ZOMBIE_DISPLAY_SIZE,
+  towerPrice,
+} from "../config.js";
 import Settings from "../systems/Settings.js";
 import Tower from "../entities/Tower.js";
 import Zombie from "../entities/Zombie.js";
@@ -19,7 +25,9 @@ export default class GameScene extends Phaser.Scene {
 
   create(data) {
     this.mode = (data && data.mode) || "standard";
-    this.level = (data && data.level) || 1;
+    // A save decides the level, and the map has to be known before it is built.
+    const saved = data?.loadFrom ? SaveSystem.load(data.loadFrom) : null;
+    this.level = saved?.level || data?.level || 1;
 
     this.money = CONFIG.START_MONEY;
     this.lives = CONFIG.START_LIVES;
@@ -67,9 +75,9 @@ export default class GameScene extends Phaser.Scene {
     if (Settings.get("showFps")) {
       this.fpsText = this.add
         .text(12, 70, "0 FPS", {
-          fontFamily: "system-ui, sans-serif",
+          fontFamily: "Barlow, sans-serif",
           fontSize: "12px",
-          color: "#7b8d81",
+          color: "#9a988a",
         })
         .setDepth(90);
     }
@@ -119,7 +127,7 @@ export default class GameScene extends Phaser.Scene {
 
   _buildTilemap() {
     const S = CONFIG.SCALE;
-    const map = this.make.tilemap({ key: "level1" });
+    const map = this.make.tilemap({ key: `level${this.level}` });
     const tileset = map.addTilesetImage("tileset", "tileset_img", 128, 128);
     if (!tileset) return false;
 
@@ -141,14 +149,12 @@ export default class GameScene extends Phaser.Scene {
       return { x: o.x * S, y: o.y * S };
     };
 
+    const turns = objLayer.objects
+      .filter((o) => o.name.startsWith("wp"))
+      .sort((a, b) => a.name.slice(2) - b.name.slice(2));
     this.pathPts = [
       getPt("spawn"),
-      getPt("wp1"),
-      getPt("wp2"),
-      getPt("wp3"),
-      getPt("wp4"),
-      getPt("wp5"),
-      getPt("wp6"),
+      ...turns.map((o) => getPt(o.name)),
       getPt("base"),
     ];
 
@@ -226,6 +232,13 @@ export default class GameScene extends Phaser.Scene {
     else this._showPauseOverlay();
   }
 
+  _addPanel(x, y, w, h) {
+    return [
+      this.add.rectangle(x, y, w, h, 0x1b1d1a).setDepth(200),
+      this.add.rectangle(x, y - h / 2 + 4, w, 8, 0xe8a820).setDepth(200),
+    ];
+  }
+
   _showPauseOverlay() {
     if (this.pauseOverlay) return;
     this.paused = true;
@@ -246,14 +259,15 @@ export default class GameScene extends Phaser.Scene {
       .setDepth(200);
     dim.setInteractive();
     elements.push(dim);
+    elements.push(...this._addPanel(cx, cy - 10, 420, 440));
 
     elements.push(
       this.add
         .text(cx, cy - 150, "PAUSED", {
-          fontFamily: "system-ui, sans-serif",
-          fontSize: "44px",
-          fontStyle: "bold",
-          color: "#a3e635",
+          fontFamily: '"Big Shoulders Stencil Display", sans-serif',
+          fontSize: "60px",
+          fontStyle: "800",
+          color: "#e8a820",
         })
         .setOrigin(0.5)
         .setDepth(201),
@@ -268,9 +282,9 @@ export default class GameScene extends Phaser.Scene {
           cy - 95,
           `${modeLabel}  ·  Wave ${this.wave}  ·  ${this.kills} kills  ·  ◆${Math.floor(this.money)}`,
           {
-            fontFamily: "system-ui, sans-serif",
+            fontFamily: "Barlow, sans-serif",
             fontSize: "14px",
-            color: "#7b8d81",
+            color: "#9a988a",
           },
         )
         .setOrigin(0.5)
@@ -335,8 +349,8 @@ export default class GameScene extends Phaser.Scene {
   _pauseButton(cx, cy, text, onClick, primary, container, disabled = false) {
     const w = 280,
       h = 44;
-    const fill = primary ? 0x84cc16 : 0x1b2520;
-    const stroke = primary ? 0xa3e635 : 0x2a3a31;
+    const fill = primary ? 0xe8a820 : 0x3a4034;
+    const stroke = primary ? 0xe8a820 : 0x565c4c;
 
     const bg = this.add.rectangle(cx, cy, w, h, fill, 1).setDepth(201);
     bg.setStrokeStyle(primary ? 2 : 1, stroke);
@@ -345,7 +359,7 @@ export default class GameScene extends Phaser.Scene {
       bg.setInteractive({ useHandCursor: true });
       bg.on("pointerdown", onClick);
       bg.on("pointerover", () =>
-        bg.setFillStyle(primary ? 0x9be02e : 0x2a3a31, 1),
+        bg.setFillStyle(primary ? 0xf5bd45 : 0x565c4c, 1),
       );
       bg.on("pointerout", () => bg.setFillStyle(fill, 1));
     } else {
@@ -354,10 +368,10 @@ export default class GameScene extends Phaser.Scene {
 
     const lbl = this.add
       .text(cx, cy, text, {
-        fontFamily: "system-ui, sans-serif",
+        fontFamily: "Barlow, sans-serif",
         fontSize: "15px",
         fontStyle: "bold",
-        color: primary ? "#0a1206" : "#e4eee7",
+        color: primary ? "#1b1d1a" : "#e8e1cd",
       })
       .setOrigin(0.5)
       .setDepth(202);
@@ -383,10 +397,10 @@ export default class GameScene extends Phaser.Scene {
     const cx = CONFIG.WORLD_W / 2;
     const t = this.add
       .text(cx, CONFIG.WORLD_H - 130, msg, {
-        fontFamily: "system-ui, sans-serif",
+        fontFamily: "Barlow, sans-serif",
         fontSize: "16px",
         fontStyle: "bold",
-        color: "#a3e635",
+        color: "#e8a820",
         backgroundColor: "#0f1512",
         padding: { x: 20, y: 10 },
       })
@@ -440,7 +454,7 @@ export default class GameScene extends Phaser.Scene {
       const gx = td.gridX + shift;
       if (gx < 0 || gx >= this.map.width) {
         this.money += td.invested || 0; // no room on this map: refund it
-        return;
+        continue;
       }
       const t = new Tower(this, td.type, gx, td.gridY);
       t.level = td.level;
@@ -464,20 +478,20 @@ export default class GameScene extends Phaser.Scene {
     const bx = CONFIG.WORLD_W / 2;
     const by = 110;
 
-    const bg = this.add.rectangle(bx, by, 220, 46, 0x84cc16, 1);
-    bg.setStrokeStyle(2, 0xa3e635);
+    const bg = this.add.rectangle(bx, by, 220, 46, 0xe8a820, 1);
+    bg.setStrokeStyle(2, 0xe8a820);
     bg.setDepth(80);
     bg.setInteractive({ useHandCursor: true });
     bg.on("pointerdown", () => this._startNextWave());
-    bg.on("pointerover", () => bg.setFillStyle(0x9be02e, 1));
-    bg.on("pointerout", () => bg.setFillStyle(0x84cc16, 1));
+    bg.on("pointerover", () => bg.setFillStyle(0xf5bd45, 1));
+    bg.on("pointerout", () => bg.setFillStyle(0xe8a820, 1));
 
     const label = this.add
       .text(bx, by, "▶  Start Wave 1", {
-        fontFamily: "system-ui, sans-serif",
+        fontFamily: "Barlow, sans-serif",
         fontSize: "16px",
         fontStyle: "bold",
-        color: "#0a1206",
+        color: "#1b1d1a",
       })
       .setOrigin(0.5)
       .setDepth(81);
@@ -557,7 +571,7 @@ export default class GameScene extends Phaser.Scene {
     const dmg = Math.max(1, Math.round(amount));
     const t = this.add
       .text(x + (Math.random() - 0.5) * 16, y - 22, String(dmg), {
-        fontFamily: "system-ui, sans-serif",
+        fontFamily: "Barlow, sans-serif",
         fontSize: "15px",
         fontStyle: "bold",
         color,
@@ -580,7 +594,7 @@ export default class GameScene extends Phaser.Scene {
   _spawnRewardText(x, y, reward) {
     const t = this.add
       .text(x + 14, y - 22, `+${reward}`, {
-        fontFamily: "system-ui, sans-serif",
+        fontFamily: "Barlow, sans-serif",
         fontSize: "13px",
         fontStyle: "bold",
         color: "#fbbf24",
@@ -697,7 +711,7 @@ export default class GameScene extends Phaser.Scene {
       this.hpBars.fillRect(bx, by, w, h);
 
       const pct = Math.max(0, Math.min(1, z.hp / z.maxHp));
-      const col = pct > 0.55 ? 0x84cc16 : pct > 0.28 ? 0xf59e0b : 0xef4444;
+      const col = pct > 0.55 ? 0xe8a820 : pct > 0.28 ? 0xf59e0b : 0xef4444;
       this.hpBars.fillStyle(col, 1);
       this.hpBars.fillRect(bx, by, w * pct, h);
     }
@@ -719,13 +733,14 @@ export default class GameScene extends Phaser.Scene {
     const H = CONFIG.WORLD_H;
 
     this.add.rectangle(W / 2, H / 2, W * 3, H, 0x000000, 0.78).setDepth(200);
+    this._addPanel(W / 2, H / 2 - 10, 560, 280);
 
     this.add
       .text(W / 2, H / 2 - 90, victory ? "VICTORY" : "GAME OVER", {
-        fontFamily: "system-ui, sans-serif",
-        fontSize: "52px",
-        fontStyle: "bold",
-        color: victory ? "#a3e635" : "#ef4444",
+        fontFamily: '"Big Shoulders Stencil Display", sans-serif',
+        fontSize: "68px",
+        fontStyle: "800",
+        color: victory ? "#e8a820" : "#ef4444",
       })
       .setOrigin(0.5)
       .setDepth(201);
@@ -741,9 +756,9 @@ export default class GameScene extends Phaser.Scene {
 
     this.add
       .text(W / 2, H / 2 - 40, subMsg, {
-        fontFamily: "system-ui, sans-serif",
+        fontFamily: "Barlow, sans-serif",
         fontSize: "18px",
-        color: "#e4eee7",
+        color: "#e8e1cd",
       })
       .setOrigin(0.5)
       .setDepth(201);
@@ -754,29 +769,29 @@ export default class GameScene extends Phaser.Scene {
         H / 2 + 6,
         `${this.kills} kills  ·  ◆${Math.floor(this.money)} coins left  ·  ${this.lives} lives left`,
         {
-          fontFamily: "system-ui, sans-serif",
+          fontFamily: "Barlow, sans-serif",
           fontSize: "14px",
-          color: "#7b8d81",
+          color: "#9a988a",
         },
       )
       .setOrigin(0.5)
       .setDepth(201);
 
     const btnBg = this.add
-      .rectangle(W / 2, H / 2 + 74, 200, 44, 0x84cc16, 1)
+      .rectangle(W / 2, H / 2 + 74, 200, 44, 0xe8a820, 1)
       .setDepth(201);
-    btnBg.setStrokeStyle(2, 0xa3e635);
+    btnBg.setStrokeStyle(2, 0xe8a820);
     btnBg.setInteractive({ useHandCursor: true });
     btnBg.on("pointerdown", () => this.scene.start("Menu"));
-    btnBg.on("pointerover", () => btnBg.setFillStyle(0x9be02e, 1));
-    btnBg.on("pointerout", () => btnBg.setFillStyle(0x84cc16, 1));
+    btnBg.on("pointerover", () => btnBg.setFillStyle(0xf5bd45, 1));
+    btnBg.on("pointerout", () => btnBg.setFillStyle(0xe8a820, 1));
 
     this.add
       .text(W / 2, H / 2 + 74, "Main Menu", {
-        fontFamily: "system-ui, sans-serif",
+        fontFamily: "Barlow, sans-serif",
         fontSize: "16px",
         fontStyle: "bold",
-        color: "#0a1206",
+        color: "#1b1d1a",
       })
       .setOrigin(0.5)
       .setDepth(202);
@@ -830,7 +845,7 @@ export default class GameScene extends Phaser.Scene {
     this.ghostTurret.setDisplaySize(T, T).setPosition(px, py).setVisible(true);
 
     const valid =
-      this._canPlaceAt(gx, gy) && this.money >= TOWERS[this.placingType].cost;
+      this._canPlaceAt(gx, gy) && this.money >= this._priceOf(this.placingType);
 
     if (valid) {
       this.ghostBase.clearTint();
@@ -842,9 +857,9 @@ export default class GameScene extends Phaser.Scene {
 
     const range = TOWERS[this.placingType].levels[0].range;
     this.ghostRange.clear();
-    this.ghostRange.lineStyle(2, valid ? 0xa3e635 : 0xef4444, 0.6);
+    this.ghostRange.lineStyle(2, valid ? 0xe8a820 : 0xef4444, 0.6);
     this.ghostRange.strokeCircle(px, py, range);
-    this.ghostRange.fillStyle(valid ? 0xa3e635 : 0xef4444, 0.06);
+    this.ghostRange.fillStyle(valid ? 0xe8a820 : 0xef4444, 0.06);
     this.ghostRange.fillCircle(px, py, range);
   }
 
@@ -853,9 +868,9 @@ export default class GameScene extends Phaser.Scene {
     if (!this.selectedTower) return;
     const t = this.selectedTower;
     const range = t.getStats().range;
-    this.selectedRange.lineStyle(2, 0xa3e635, 0.6);
+    this.selectedRange.lineStyle(2, 0xe8a820, 0.6);
     this.selectedRange.strokeCircle(t.x, t.y, range);
-    this.selectedRange.fillStyle(0xa3e635, 0.06);
+    this.selectedRange.fillStyle(0xe8a820, 0.06);
     this.selectedRange.fillCircle(t.x, t.y, range);
   }
 
@@ -870,18 +885,23 @@ export default class GameScene extends Phaser.Scene {
     return true;
   }
 
+  _priceOf(type) {
+    return towerPrice(type, this.towers.filter((t) => t.type === type).length);
+  }
+
   _placeTower(gx, gy) {
     const type = this.placingType;
     if (!type) return;
-    const data = TOWERS[type];
     if (!this._canPlaceAt(gx, gy)) return;
-    if (this.money < data.cost) return;
+    const price = this._priceOf(type);
+    if (this.money < price) return;
 
-    this.money -= data.cost;
+    this.money -= price;
     const tower = new Tower(this, type, gx, gy);
+    tower.invested = price;
     this.towers.push(tower);
 
-    if (this.money < data.cost) this.placingType = null;
+    if (this.money < this._priceOf(type)) this.placingType = null;
 
     this._updateHUD();
     this._updateShop();

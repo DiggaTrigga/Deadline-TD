@@ -15,22 +15,34 @@ export default class BootScene extends Phaser.Scene {
     const W = CONFIG.WORLD_W;
     const H = CONFIG.WORLD_H;
 
-    this.add
-      .rectangle(W / 2, H / 2, 320, 24, 0x1e2a23)
-      .setStrokeStyle(1, 0x2a3a31);
+    this.add.rectangle(W / 2, H / 2, W * 3, H, 0x1b1d1a);
+    const title = this.add
+      .text(W / 2, H / 2 - 70, "DEADLINE", {
+        fontFamily: '"Big Shoulders Stencil Display", sans-serif',
+        fontSize: "96px",
+        fontStyle: "800",
+        color: "#e8e1cd",
+      })
+      .setOrigin(0.5);
+    // Redraw once the web font has arrived.
+    document.fonts
+      .load('800 96px "Big Shoulders Stencil Display"')
+      .then(() => title.active && title.updateText());
+
+    this.add.rectangle(W / 2, H / 2 + 16, 360, 8, 0x3a4034);
     const bar = this.add
-      .rectangle(W / 2 - 156, H / 2, 4, 16, 0xa3e635)
+      .rectangle(W / 2 - 180, H / 2 + 16, 4, 8, 0xe8a820)
       .setOrigin(0, 0.5);
     this.add
-      .text(W / 2, H / 2 - 32, "Loading assets…", {
-        fontFamily: "system-ui, sans-serif",
-        fontSize: "14px",
-        color: "#7b8d81",
+      .text(W / 2, H / 2 + 46, "Loading", {
+        fontFamily: "Barlow, sans-serif",
+        fontSize: "15px",
+        color: "#9a988a",
       })
       .setOrigin(0.5);
 
     this.load.on("progress", (p) => {
-      bar.width = 312 * p;
+      bar.width = 360 * p;
     });
     this.load.on("loaderror", (file) => {
       console.error("FAILED TO LOAD:", file.src);
@@ -59,7 +71,9 @@ export default class BootScene extends Phaser.Scene {
     this.load.image("icon_skull", "assets/ui/icon_skull.png");
 
     this.load.image("tileset_img", "assets/maps/tileset.png");
-    this.load.tilemapTiledJSON("level1", "assets/maps/level1.tmj");
+    for (const n of [1, 2, 3]) {
+      this.load.tilemapTiledJSON(`level${n}`, `assets/maps/level${n}.tmj`);
+    }
   }
 
   create() {

@@ -1,5 +1,5 @@
 export const CONFIG = {
-  START_MONEY: 175,
+  START_MONEY: 240,
   START_LIVES: 20,
   TOTAL_WAVES: 20,
   SELL_RATIO: 0.65,
@@ -15,6 +15,7 @@ export const TOWERS = {
   gunner: {
     name: "Gunner",
     cost: 55,
+    priceStep: 0.3,
     levels: [
       { damage: 14, range: 190, cooldown: 0.3, projSpeed: 640 },
       { damage: 25, range: 210, cooldown: 0.26, projSpeed: 700 },
@@ -42,10 +43,12 @@ export const TOWERS = {
   sniper: {
     name: "Sniper",
     cost: 165,
+    // Slow, heavy single shots at the toughest zombie: a boss killer, weak vs swarms.
+    priceStep: 0.4,
     levels: [
-      { damage: 70, range: 420, cooldown: 1.3 },
-      { damage: 115, range: 465, cooldown: 1.15 },
-      { damage: 180, range: 512, cooldown: 1.0 },
+      { damage: 90, range: 320, cooldown: 2.4 },
+      { damage: 150, range: 350, cooldown: 2.1 },
+      { damage: 240, range: 390, cooldown: 1.8 },
     ],
   },
   tesla: {
@@ -84,14 +87,16 @@ export const ZOMBIES = {
     speed: 65,
     reward: 24,
     damage: 4,
+    armor: 8, // taken off every hit
     color: "#9a7550",
   },
   boss: {
     name: "Abomination",
-    hp: 1700,
+    hp: 1100,
     speed: 55,
     reward: 160,
     damage: 12,
+    armor: 9,
     color: "#a05cd8",
   },
 };
@@ -151,8 +156,26 @@ export function generateWave(wave) {
 }
 
 export function zombieHpScale(wave) {
-  return 1 + (wave - 1) * 0.17;
+  const w = wave - 1;
+  return 1 + w * 0.17 + w * w * 0.003;
 }
+
+// Kills pay less as the waves go on, so money stays tight.
+export function rewardScale(wave) {
+  return Math.max(0.6, 1 - (wave - 1) * 0.012);
+}
+
+// Every extra copy of the same tower costs more than the last one.
+export function towerPrice(type, owned) {
+  const { cost, priceStep = 0.12 } = TOWERS[type];
+  return Math.round(cost * (1 + priceStep * owned));
+}
+
+export const LEVELS = {
+  1: { name: "Outskirts", note: "A balanced road." },
+  2: { name: "Switchback", note: "Long and winding. Room to build." },
+  3: { name: "Shortcut", note: "A short road. Very little time." },
+};
 
 export function zombieSpeedScale(wave) {
   return 1 + Math.min(0.2, (wave - 1) * 0.012);

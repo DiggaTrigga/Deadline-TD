@@ -9,8 +9,8 @@ export default class Hud {
     const HUD_H = 60;
 
     this.add
-      .rectangle(W / 2, HUD_H / 2, W * 3, HUD_H, 0x0f1512, 0.95)
-      .setStrokeStyle(1, 0x1e2a23)
+      .rectangle(W / 2, HUD_H / 2, W * 3, HUD_H, 0x1b1d1a, 0.95)
+      .setStrokeStyle(1, 0x262923)
       .setDepth(100);
 
     const heart = this.add.image(44, HUD_H / 2, "icon_heart");
@@ -18,7 +18,7 @@ export default class Hud {
 
     this.livesText = this.add
       .text(62, HUD_H / 2, String(this.lives), {
-        fontFamily: "system-ui, sans-serif",
+        fontFamily: "Barlow, sans-serif",
         fontSize: "20px",
         fontStyle: "bold",
         color: "#f87171",
@@ -31,7 +31,7 @@ export default class Hud {
 
     this.moneyText = this.add
       .text(172, HUD_H / 2, String(this.money), {
-        fontFamily: "system-ui, sans-serif",
+        fontFamily: "Barlow, sans-serif",
         fontSize: "20px",
         fontStyle: "bold",
         color: "#fbbf24",
@@ -44,10 +44,10 @@ export default class Hud {
 
     this.waveText = this.add
       .text(298, HUD_H / 2, "", {
-        fontFamily: "system-ui, sans-serif",
+        fontFamily: "Barlow, sans-serif",
         fontSize: "20px",
         fontStyle: "bold",
-        color: "#e4eee7",
+        color: "#e8e1cd",
       })
       .setOrigin(0, 0.5)
       .setDepth(101);
@@ -58,37 +58,37 @@ export default class Hud {
     const cy = 30;
 
     const speedBg = this.add.rectangle(W - 88, cy, 42, 34, 0x151d18, 1);
-    speedBg.setStrokeStyle(1, 0x1e2a23);
+    speedBg.setStrokeStyle(1, 0x262923);
     speedBg.setDepth(101);
     speedBg.setInteractive({ useHandCursor: true });
     speedBg.on("pointerdown", () => this._cycleSpeed());
-    speedBg.on("pointerover", () => speedBg.setFillStyle(0x1e2a23, 1));
+    speedBg.on("pointerover", () => speedBg.setFillStyle(0x262923, 1));
     speedBg.on("pointerout", () => speedBg.setFillStyle(0x151d18, 1));
 
     this.speedButtonText = this.add
       .text(W - 88, cy, "1×", {
-        fontFamily: "system-ui, sans-serif",
+        fontFamily: "Barlow, sans-serif",
         fontSize: "14px",
         fontStyle: "bold",
-        color: "#e4eee7",
+        color: "#e8e1cd",
       })
       .setOrigin(0.5)
       .setDepth(102);
 
     const pauseBg = this.add.rectangle(W - 40, cy, 42, 34, 0x151d18, 1);
-    pauseBg.setStrokeStyle(1, 0x1e2a23);
+    pauseBg.setStrokeStyle(1, 0x262923);
     pauseBg.setDepth(101);
     pauseBg.setInteractive({ useHandCursor: true });
     pauseBg.on("pointerdown", () => this._togglePause());
-    pauseBg.on("pointerover", () => pauseBg.setFillStyle(0x1e2a23, 1));
+    pauseBg.on("pointerover", () => pauseBg.setFillStyle(0x262923, 1));
     pauseBg.on("pointerout", () => pauseBg.setFillStyle(0x151d18, 1));
 
     this.add
       .text(W - 40, cy, "❚❚", {
-        fontFamily: "system-ui, sans-serif",
+        fontFamily: "Barlow, sans-serif",
         fontSize: "13px",
         fontStyle: "bold",
-        color: "#e4eee7",
+        color: "#e8e1cd",
       })
       .setOrigin(0.5)
       .setDepth(102);
